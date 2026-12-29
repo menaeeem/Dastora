@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Dastora" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <style name="Theme.App.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#FFF8E1</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/dastora_launcher</item>
+        <item name="windowSplashScreenAnimationDuration">400</item>
+        <item name="postSplashScreenTheme">@style/Theme.Dastora</item>
+        <item name="windowSplashScreenBackground">#EAFCF5</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_empty</item>
+    </style>
+</resources>
