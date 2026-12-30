@@ -67,9 +67,8 @@ import java.io.IOException
 import java.util.UUID
 
 private val CATEGORIES = listOf(
-    "All", "Favorites", "Expiring Soon", "Expired", "General", "Identity", "Education", "Bank", "Property", "Other"
+    "All", "Favorites", "Expiring Soon", "Expired", "General", "Identity", "Education", "Bank", "Property", "Vehicle", "Other"
 )
-
 private val SORT_OPTIONS = listOf(
     "Newest First", "Oldest First", "Name A–Z", "Name Z–A"
 )
@@ -279,15 +278,14 @@ private fun DocumentVaultAppContent(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    var showCategories by remember { mutableStateOf(false) }
     val customCategories = remember { mutableStateListOf<String>().apply { addAll(loadCustomCategories(context)) } }
-    val selectableCategories = remember(customCategories.toList()) {
-        CATEGORIES.filter { it != "All" && it != "Favorites" && it != "Expiring Soon" && it != "Expired" } + customCategories
-    }
+    val selectableCategories = CATEGORIES.drop(4) + customCategories
+
     var addCategoryExpanded by remember { mutableStateOf(false) }
     var editCategoryExpanded by remember { mutableStateOf(false) }
     var showDialog by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
-    var showCategories by remember { mutableStateOf(false) }
     var showChangePin by remember { mutableStateOf(false) }
     var selectedImage by remember { mutableStateOf<File?>(null) }
     var searchQuery by remember { mutableStateOf("") }
@@ -355,7 +353,19 @@ private fun DocumentVaultAppContent(
             showDialog = true
         }
     }
-
+    val startScan: () -> Unit = {
+        val activity = context as? Activity
+        if (activity != null) {
+            scanner.getStartScanIntent(activity)
+                .addOnSuccessListener { sender ->
+                    externalScreenOpen = true
+                    scannerLauncher.launch(IntentSenderRequest.Builder(sender).build())
+                }
+                .addOnFailureListener { e ->
+                    Toast.makeText(context, "Scanner could not start: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+        }
+    }
     if (!isUnlocked) {
         PinLockScreen(
             isFirstSetup = !lockManager.isPinSet(),
@@ -422,7 +432,16 @@ private fun DocumentVaultAppContent(
         )
         return
     }
-
+    if (showCategories) {
+        CategoriesScreen(
+            customCategories = customCategories,
+            onSelect = { selectedCategory = it; searchQuery = ""; showCategories = false },
+            onHome = { selectedCategory = "All"; showCategories = false },
+            onScan = { showCategories = false; startScan() },
+            onSettings = { showCategories = false; showSettings = true }
+        )
+        return
+    }
     if (documentForDetails != null) {
         DocumentDetailsScreen(
             doc = documentForDetails!!,
@@ -474,7 +493,7 @@ private fun DocumentVaultAppContent(
                         DocumentItem(
                             id = UUID.randomUUID().toString(),
                             name = scannedPdfName.trim() + pageLabel,
-                            category = "Scanned",
+                            category = "General",
                             fileName = fileName
                         )
                     )
@@ -544,28 +563,16 @@ private fun DocumentVaultAppContent(
                             onClick = { showCategories = true }
                         )
                         FooterItem(
-                            symbol = "＋",
-                            label = "Add",
+                            symbol = "▦",
+                            label = "Categories",
                             tint = MaterialTheme.colorScheme.primary,
-                            onClick = { externalScreenOpen = true; picker.launch("*/*") }
+                            onClick = { showCategories = true }
                         )
                     }
 
                     // Middle: Camera scan
                     FloatingActionButton(
-                        onClick = {
-                            val activity = context as? Activity
-                            if (activity != null) {
-                                scanner.getStartScanIntent(activity)
-                                    .addOnSuccessListener { sender ->
-                                        externalScreenOpen = true
-                                        scannerLauncher.launch(IntentSenderRequest.Builder(sender).build())
-                                    }
-                                    .addOnFailureListener { e ->
-                                        Toast.makeText(context, "Scanner could not start: ${e.message}", Toast.LENGTH_LONG).show()
-                                    }
-                            }
-                        },
+                        onClick = startScan,
                         shape = CircleShape,
                         containerColor = Color(0xFF00A86B),
                         contentColor = Color.White,
@@ -1136,7 +1143,7 @@ private fun DocumentVaultAppContent(
                             expanded = editCategoryExpanded,
                             onDismissRequest = { editCategoryExpanded = false }
                         ) {
-                            selectableCategories.forEach { categoryName ->
+                            (CATEGORIES + customCategories).forEach { categoryName ->
                                 DropdownMenuItem(
                                     text = { Text(categoryName) },
                                     onClick = {
@@ -1685,169 +1692,3 @@ fun ExpiryStatusChart(
     }
 }
 
-private val DEFAULT_CARDS: List<Triple<String, ImageVector, Color>> = listOf(
-    Triple("General", Icons.Outlined.Folder, Color(0xFF00694F)),
-    Triple("Identity", Icons.Outlined.Badge, Color(0xFF0B5CAD)),
-    Triple("Education", Icons.Outlined.School, Color(0xFF5B3DB5)),
-    Triple("Bank", Icons.Outlined.AccountBalance, Color(0xFF9A4D00)),
-    Triple("Property", Icons.Outlined.Home, Color(0xFFB3261E)),
-    Triple("Vehicle", Icons.Outlined.DirectionsCar, Color(0xFF00696E)),
-    Triple("Other", Icons.Outlined.MoreHoriz, Color(0xFF99285F))
-)
-
-fun loadCustomCategories(context: Context): List<String> =
-    context.getSharedPreferences("dastora_categories", Context.MODE_PRIVATE)
-        .getString("list", "").orEmpty()
-        .split("\n").filter { it.isNotBlank() }
-
-private fun saveCustomCategories(context: Context, list: List<String>) {
-    context.getSharedPreferences("dastora_categories", Context.MODE_PRIVATE)
-        .edit().putString("list", list.joinToString("\n")).apply()
-}
-
-@Composable
-fun CategoriesScreen(
-    customCategories: MutableList<String>,
-    onSelect: (String) -> Unit,
-    onHome: () -> Unit,
-    onScan: () -> Unit,
-    onSettings: () -> Unit
-) {
-    val context = LocalContext.current
-    var showAdd by remember { mutableStateOf(false) }
-    var newName by remember { mutableStateOf("") }
-    val cards = DEFAULT_CARDS + customCategories.mapIndexed { i, name ->
-        Triple(name, Icons.Outlined.Folder, DEFAULT_CARDS[i % DEFAULT_CARDS.size].third)
-    }
-
-    BackHandler(onBack = onHome)
-
-    Column(Modifier.fillMaxSize()) {
-        // Header
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.linearGradient(listOf(Color(0xFF004D3A), Color(0xFF00765A))),
-                    RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp)
-                )
-                .statusBarsPadding()
-                .padding(20.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                DastoraLogo(Modifier.size(52.dp))
-                Column(Modifier.padding(start = 12.dp)) {
-                    Text("Dastora", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    Text("DOCUMENT VAULT", color = Color(0xFFD9F7EA), fontSize = 11.sp, letterSpacing = 2.sp)
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-            Text("Categories", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-            Text("Choose a category to see your files", color = Color(0xFFD9F7EA), fontSize = 14.sp)
-        }
-
-        // Cards
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            itemsIndexed(cards) { _, card ->
-                CategoryCard(card.first, card.second, card.third, Color.White) { onSelect(card.first) }
-            }
-            item {
-                CategoryCard(
-                    "Add Category", Icons.Outlined.Add,
-                    Color.Transparent, MaterialTheme.colorScheme.onBackground,
-                    BorderStroke(2.dp, Color(0xFF00805F))
-                ) { newName = ""; showAdd = true }
-            }
-        }
-
-        // Footer
-        Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 8.dp) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    TextButton(onClick = onHome) { Text("🏠\nHome") }
-                    TextButton(onClick = {}) { Text("▦\nCategories", fontWeight = FontWeight.Bold) }
-                }
-                FloatingActionButton(
-                    onClick = onScan,
-                    shape = CircleShape,
-                    containerColor = Color(0xFF00805F),
-                    contentColor = Color.White,
-                    modifier = Modifier.size(64.dp)
-                ) {
-                    Icon(Icons.Outlined.PhotoCamera, contentDescription = "Scan with camera")
-                }
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center) {
-                    TextButton(onClick = onSettings) { Text("⚙\nSettings") }
-                }
-            }
-        }
-    }
-
-    if (showAdd) {
-        val name = newName.trim()
-        val isNew = name.isNotEmpty() && cards.none { it.first.equals(name, ignoreCase = true) } &&
-                name.lowercase() !in listOf("all", "favorites", "expiring soon", "expired")
-        AlertDialog(
-            onDismissRequest = { showAdd = false },
-            title = { Text("Add Category") },
-            text = {
-                OutlinedTextField(
-                    value = newName,
-                    onValueChange = { newName = it.take(20).replace("\n", "") },
-                    label = { Text("Category name") },
-                    singleLine = true
-                )
-            },
-            confirmButton = {
-                TextButton(enabled = isNew, onClick = {
-                    customCategories.add(name)
-                    saveCustomCategories(context, customCategories)
-                    showAdd = false
-                }) { Text("Add") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAdd = false }) { Text("Cancel") }
-            }
-        )
-    }
-}
-
-@Composable
-private fun CategoryCard(
-    name: String,
-    icon: ImageVector,
-    background: Color,
-    content: Color,
-    border: BorderStroke? = null,
-    onClick: () -> Unit
-) {
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.height(108.dp),
-        shape = RoundedCornerShape(22.dp),
-        color = background,
-        contentColor = content,
-        border = border
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(38.dp))
-            Spacer(Modifier.height(8.dp))
-            Text(name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        }
-    }
-}
