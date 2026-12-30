@@ -54,8 +54,12 @@ fun DocumentDetailsScreen(
     }
 
     Scaffold(
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = androidx.compose.ui.graphics.Color.Transparent
+                ),
                 title = { Text("Document Details") },
                 navigationIcon = {
                     TextButton(onClick = onBack) {

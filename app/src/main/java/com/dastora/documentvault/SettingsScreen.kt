@@ -1,56 +1,33 @@
 package com.dastora.documentvault
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
-@Composable
-private fun LogoHeader() {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 16.dp), // Adjust vertical padding as needed
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        DastoraLogo(modifier = Modifier.size(45.dp))
+// Yahan apni email likhein
+private const val CONTACT_EMAIL = "me.naeeem@gmail.com"
 
-        Column {
-            Text(
-                text = "Dastora",
-                color = Color(0xFF0288D1),
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = "DOCUMENT VAULT",
-                color = Color(0xFF6A7B86),
-                fontSize = 10.sp,
-                letterSpacing = 2.2.sp
-            )
-        }
-    }
-}
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     currentTheme: AppTheme,
@@ -60,97 +37,195 @@ fun SettingsScreen(
     onRestore: () -> Unit,
     onBack: () -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background), // Optional: ensures background fills screen
-        verticalArrangement = Arrangement.Top, // 👈 Changed from Center to Top
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        // 1. Logo is now pinned to the top
-        LogoHeader()
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("dastora_lock", Context.MODE_PRIVATE) }
+    var fingerprintOn by remember { mutableStateOf(prefs.getBoolean("fingerprint_enabled", true)) }
+    var showThemeDialog by remember { mutableStateOf(false) }
+    val storeLink = "https://play.google.com/store/apps/details?id=${context.packageName}"
 
-        // The rest of the content gets its own padding
+    fun open(intent: Intent) {
+        try {
+            context.startActivity(intent)
+        } catch (_: Exception) {
+            Toast.makeText(context, "No app found for this action.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun openStore() = open(Intent(Intent.ACTION_VIEW, Uri.parse(storeLink)))
+
+    fun setFingerprint(value: Boolean) {
+        fingerprintOn = value
+        prefs.edit().putBoolean("fingerprint_enabled", value).apply()
+    }
+
+    BackHandler(onBack = onBack)
+
+    Scaffold(
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+        topBar = {
+            TopAppBar(
+                title = { Text("Settings") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            )
+        }
+    ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 24.dp), // 👈 Apply horizontal padding here instead
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center // Centers the settings forms in the remaining space
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(4.dp)
         ) {
-            Text(
-                text = "Dastora Settings",
-                style = MaterialTheme.typography.headlineSmall
-            )
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+            Section("Security & Vault Lock") {
+                SettingRow(Icons.Outlined.Lock, "Set Password (6-Digit PIN)", "Active •••••• (PIN lock is on)") {
+                    Icon(Icons.Outlined.CheckCircle, "Active", tint = MaterialTheme.colorScheme.primary)
+                }
+                HorizontalDivider()
+                SettingRow(Icons.Outlined.LockReset, "Reset Password (6-Digit PIN)", "Change your 6-digit PIN", onChangePin)
+                HorizontalDivider()
+                SettingRow(
+                    Icons.Outlined.Fingerprint,
+                    "Use Fingerprint",
+                    if (fingerprintOn) "Enabled: unlock vault with fingerprint" else "Disabled: unlock with PIN only",
+                    onClick = { setFingerprint(!fingerprintOn) }
                 ) {
-                    Text(
-                        text = "App Theme",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        AppTheme.entries.forEach { theme ->
-                            FilterChip(
-                                selected = currentTheme == theme,
-                                onClick = { onThemeChange(theme) },
-                                label = {
-                                    Text(
-                                        when (theme) {
-                                            AppTheme.SYSTEM -> "System"
-                                            AppTheme.LIGHT -> "Light"
-                                            AppTheme.DARK -> "Dark"
-                                        }
-                                    )
-                                }
-                            )
-                        }
-                    }
+                    Switch(checked = fingerprintOn, onCheckedChange = { setFingerprint(it) })
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
-
-            Button(onClick = onChangePin, modifier = Modifier.fillMaxWidth()) {
-                Text("Change PIN")
+            Section("Appearance") {
+                SettingRow(
+                    Icons.Outlined.Palette,
+                    "App Theme",
+                    currentTheme.name.lowercase().replaceFirstChar { it.uppercase() },
+                    { showThemeDialog = true }
+                )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Button(onClick = onBackup, modifier = Modifier.fillMaxWidth()) {
-                Text("Backup Documents")
+            Section("Backup") {
+                SettingRow(Icons.Outlined.CloudUpload, "Backup Documents", "Save a password-protected copy", onBackup)
+                HorizontalDivider()
+                SettingRow(Icons.Outlined.Restore, "Restore Documents", "Bring back files from a backup", onRestore)
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Button(onClick = onRestore, modifier = Modifier.fillMaxWidth()) {
-                Text("Restore Documents")
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Button(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
-                Text("Back")
+            Section("Help & Support") {
+                SettingRow(Icons.Outlined.Email, "Contact & Support", CONTACT_EMAIL, {
+                    open(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$CONTACT_EMAIL")))
+                })
+                HorizontalDivider()
+                SettingRow(Icons.Outlined.Share, "Share App", "Invite friends to secure their files", {
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, "Try Dastora Document Vault: $storeLink")
+                    }
+                    open(Intent.createChooser(send, "Share App"))
+                })
+                HorizontalDivider()
+                SettingRow(Icons.Outlined.StarOutline, "Rate Us", "Leave a review", { openStore() })
+                HorizontalDivider()
+                SettingRow(Icons.Outlined.SystemUpdate, "Check for Updates", "Open the Play Store page", { openStore() })
             }
         }
+    }
+
+    if (showThemeDialog) {
+        AlertDialog(
+            onDismissRequest = { showThemeDialog = false },
+            title = { Text("App Theme") },
+            text = {
+                Column {
+                    AppTheme.entries.forEach { theme ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onThemeChange(theme)
+                                    showThemeDialog = false
+                                },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = currentTheme == theme,
+                                onClick = {
+                                    onThemeChange(theme)
+                                    showThemeDialog = false
+                                }
+                            )
+                            Text(theme.name.lowercase().replaceFirstChar { it.uppercase() })
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showThemeDialog = false }) { Text("Close") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onBackground,
+        modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+    )
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        content = content
+    )
+    Spacer(Modifier.height(20.dp))
+}
+
+@Composable
+private fun SettingRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: (() -> Unit)? = null,
+    trailing: @Composable () -> Unit = {
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+    }
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 14.dp)
+        ) {
+            Text(title, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        trailing()
     }
 }

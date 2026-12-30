@@ -32,8 +32,12 @@ fun ImageViewerScreen(
     }
 
     Scaffold(
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = androidx.compose.ui.graphics.Color.Transparent
+                ),
                 title = { Text("View Document") },
                 navigationIcon = {
                     TextButton(onClick = onBack) {

@@ -416,7 +416,9 @@ fun PinLockScreen(
                     LockIcon(modifier = Modifier.size(20.dp))
                 }
 
-                if (!isFirstSetup && biometricAvailable) {
+                val fingerprintOn = context.getSharedPreferences("dastora_lock", android.content.Context.MODE_PRIVATE)
+                    .getBoolean("fingerprint_enabled", true)
+                if (!isFirstSetup && biometricAvailable && fingerprintOn) {
                     Spacer(modifier = Modifier.height(12.dp))
                     OutlineMintButton(
                         text = "Unlock with fingerprint",
