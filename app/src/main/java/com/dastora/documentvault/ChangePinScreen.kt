@@ -50,8 +50,8 @@ fun ChangePinScreen(
                 !lockManager.verifyPin(oldPin) ->
                     message = "Current PIN is incorrect."
 
-                newPin.length !in 4..6 ->
-                    message = "New PIN must contain 4–6 digits."
+                newPin.length != 6 ->
+                    message = "New PIN must contain 6 digits."
 
                 newPin != confirmPin ->
                     message = "New PINs do not match."
@@ -97,7 +97,7 @@ fun ChangePinScreen(
                     message = ""
                 }
             },
-            label = { Text("New PIN (4–6 digits)") },
+            label = { Text("New PIN (6 digits)") },
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.NumberPassword,

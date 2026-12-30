@@ -1,5 +1,14 @@
 package com.dastora.documentvault
 
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.utf16CodePoint
 import android.content.ContextWrapper
 import android.view.ViewGroup
 import androidx.biometric.BiometricManager
@@ -182,9 +191,11 @@ fun PinLockScreen(
 
     fun submitPin() {
         if (hasError || showSuccess) return
+        // Naya PIN 6 digit ka; purana 4-5 digit PIN abhi bhi khulega
+        val validLength = if (isFirstSetup) pin.length == 6 else pin.length in 4..6
         when {
-            pin.length !in 4..6 -> {
-                message = "PIN must contain 4 to 6 digits."
+            !validLength -> {
+                message = if (isFirstSetup) "PIN must be 6 digits." else "Enter your full PIN."
                 errorTarget = -1
                 hasError = true
                 shakeKey++
@@ -289,9 +300,30 @@ fun PinLockScreen(
     }
 
     // ---------- UI ----------
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+
+    // ---------- UI ----------
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .onPreviewKeyEvent { event ->
+                val char = event.utf16CodePoint.toChar()
+                val isDigit = char in '0'..'9'
+                val isBackspace = event.key == Key.Backspace
+                val isEnter = event.key == Key.Enter || event.key == Key.NumPadEnter
+
+                if (event.type == KeyEventType.KeyDown) {
+                    when {
+                        isDigit -> onDigit(char.toString())
+                        isBackspace -> onBackspace()
+                        isEnter -> submitPin()
+                    }
+                }
+                isDigit || isBackspace || isEnter
+            }
+            .focusRequester(focusRequester)
+            .focusable()
             .background(
                 Brush.verticalGradient(
                     listOf(Color(0xFFEAFCF5), Color(0xFFD3F5E8))
@@ -358,9 +390,9 @@ fun PinLockScreen(
                     text = if (message.isNotEmpty()) {
                         message
                     } else if (isFirstSetup) {
-                        "Choose a 4–6 digit PIN"
+                        "Choose a 6 digit PIN"
                     } else {
-                        "Enter 4–6 digit PIN"
+                        "Enter your PIN"
                     },
                     color = if (message.isNotEmpty()) ErrRed else MutedMint,
                     fontSize = 13.sp,
